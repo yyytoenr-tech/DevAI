@@ -56,12 +56,16 @@ const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('الذاكرة ممتلئة')}};
 const fresh=name=>({name,code:'',old:[],msgs:[]});
-let all=load('devai',[]),i=0,ctl=null,att=null,fixes=0,files=[];
+let all=load('devai',[]),i=load('devaiCurrentProject',0),ctl=null,att=null,fixes=0,files=[];
 let key=load('devaiKey','');
 try{key=key||localStorage.getItem('groqKey')||''}catch(e){}
 const P=()=>all[i];
 let pk=''; // لا نضع مفاتيح الصور داخل ملفات التطبيق.
-const keep=()=>save('devai',all);
+const keep=()=>{
+  save('devai',all);
+  save('devaiCurrentProject',i);
+  try{save('devaiDraft',$('t').value)}catch(e){}
+};
 const RULES='أنت DevAI، مساعد ذكي وودود، تجيب عن أي موضوع. رد بلهجة المستخدم وبشكل طبيعي. إذا سلّم عليك فرد السلام فقط بلطف دون ذكر البرمجة. لا تقل أبدا إنك مخصص للبرمجة ولا ترفض سؤالا لأنه ليس برمجيا. عندما يكون الطلب برمجيا تصرف كمبرمج خبير، وجهاز المستخدم أندرويد 32-bit برام 4GB. التطبيق يحول كل مربع كود إلى ملف قابل للتنزيل، فإذا طلب ملفا فضعه كاملا في مربع يبدأ بسطر مثل ```html game.html. لا تخترع معلومات، وإذا لم تكن متأكدا فقل ذلك. ابحث بالنت من نفسك فقط عندما تحتاج معلومة حديثة. راجع أي كود قبل إرساله. عندك أداة توليد صور: إذا طلب المستخدم صورة فاكتب مربعا يبدأ بسطر ```image وداخله وصف دقيق بالإنجليزية فقط، ولا تقل إنك لا تستطيع. لا تولد صورا جنسية أو عنيفة دموية أو لأشخاص حقيقيين.';
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function md(s){
@@ -240,6 +244,8 @@ onmessage=e=>{
   if(!ctl&&fixes<1){fixes++;ask('أصلح هذا الخطأ: '+String(e.data.err).slice(0,500))}
 };
 if(load('devaiDark',true))document.body.classList.add('dark');
+$('t').value=load('devaiDraft','');
+$('t').addEventListener('input',()=>save('devaiDraft',$('t').value));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')keep()});
 window.addEventListener('pagehide',keep);
 window.addEventListener('beforeunload',keep);
