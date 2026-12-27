@@ -1,0 +1,8 @@
+{
+  "appId": "com.devai.app",
+  "appName": "DevAI",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
