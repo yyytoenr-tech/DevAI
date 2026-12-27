@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DevAI</title>
+<style>
+:root{--bg:#faf8f5;--fg:#26231f;--card:#fff;--ac:#c2613f;--line:#0000001a}
+body.dark{--bg:#1c1b19;--fg:#ece8e1;--card:#2a2825;--ac:#d0704c;--line:#ffffff1c}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.9 system-ui,sans-serif}
+button,select,textarea,.btn{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+header{display:flex;align-items:center;padding:8px 12px}header b{flex:1;text-align:center;font-size:15px;opacity:.8}
+header button{background:none;border:0;font-size:22px;padding:4px 10px}#close{font-size:14px}
+#log{flex:1;overflow:auto;padding:8px 16px}
+#log:empty:after{content:"✳\A أهلاً، شو بخطرك اليوم؟";white-space:pre;display:block;text-align:center;font-size:24px;margin-top:25vh;color:var(--ac)}
+.m{margin-bottom:20px;overflow-wrap:anywhere}
+.m div,.m summary{unicode-bidi:plaintext;text-align:start}
+.me{background:var(--card);border-radius:20px;padding:8px 16px;width:fit-content;max-width:85%}
+.st{font-size:13px;opacity:.6}h3{margin:10px 0 4px;font-size:18px}
+code{background:var(--line);border-radius:6px;padding:0 5px;unicode-bidi:isolate}
+.file{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:8px 0}
+.file button{padding:4px 12px;background:var(--bg)}
+pre{direction:ltr;text-align:left;overflow:auto;max-height:260px;background:#121210;color:#e8e4dc;padding:10px;border-radius:10px;font-size:13px}
+#composer{margin:8px;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:8px}
+textarea{display:block;width:100%;border:0!important;background:none!important;outline:0;resize:none}
+.row{display:flex;justify-content:space-between}
+.row .btn,#send{border-radius:22px;min-width:44px;height:44px;text-align:center;padding:6px 14px}
+#send{background:var(--ac);color:#fff;border:0}
+#menu{position:fixed;inset:0;overflow:auto;background:var(--bg);padding:14px;z-index:2}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:20px}
+section{background:var(--card);border-radius:20px;padding:14px;margin-top:14px}h4{margin:0 0 10px;font-size:14px;opacity:.7}
+#menu select{width:100%;margin-bottom:8px;background:var(--bg)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g button{background:var(--bg)}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
+.sw input{appearance:none;width:44px;height:26px;margin:0;border-radius:13px;background:var(--line);position:relative}
+.sw input:before{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;right:3px}
+.sw input:checked{background:var(--ac)}.sw input:checked:before{right:21px}
+#chip{margin:0 0 6px}
+iframe{height:45%;background:#fff;border:0;flex:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><button id="openM" aria-label="الإعدادات">☰</button><b id="title"></b><button id="close" hidden>إغلاق اللعبة</button><button id="newC" aria-label="محادثة جديدة">✚</button></header>
+<div id="menu" hidden><div class="top"><b>الإعدادات</b><button data-a="closeM">✕</button></div><section><h4>📁 المشاريع</h4><select id="proj"></select><div class="g"><button data-a="newP">➕ جديد</button><button data-a="delP">🗑️ حذف</button><button data-a="restore">♻️ استرجاع</button><button data-a="export">📤 تصدير</button></div></section><section><h4>🧠 الذكاء</h4><select id="model"><option>openai/gpt-oss-120b</option><option>openai/gpt-oss-20b</option><option>qwen/qwen3.8-27b</option></select><select id="effort"><option value="high">تفكير عميق</option><option value="low">رد سريع</option></select></section><section><h4>💬 المحادثة</h4><div class="g"><button data-a="retry">🔁 إعادة</button><button data-a="undo">↩️ نسخة سابقة</button><button data-a="say">🔊 قراءة</button><button data-a="theme">🌓 المظهر</button></div></section></div>
+<div id="log"></div>
+<iframe id="view" sandbox="allow-scripts" hidden></iframe>
+<div id="composer">
+<button id="chip" hidden></button>
+<textarea id="t" rows="2" placeholder="اكتب أي شي"></textarea>
+<div class="row"><label class="btn">📎<input type="file" id="file" hidden></label><button id="send">أرسل</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('الذاكرة ممتلئة')}};
+const fresh=name=>({name,code:'',old:[],msgs:[]});
+let all=load('devai',[]),i=0,ctl=null,att=null,fixes=0,files=[];
+let key=load('devaiKey','');
+try{key=key||localStorage.getItem('groqKey')||''}catch(e){}
+const P=()=>all[i];
+let pk=''; // لا نضع مفاتيح الصور داخل ملفات التطبيق.
+const keep=()=>save('devai',all);
+const RULES='أنت DevAI، مساعد ذكي وودود، تجيب عن أي موضوع. رد بلهجة المستخدم وبشكل طبيعي. إذا سلّم عليك فرد السلام فقط بلطف دون ذكر البرمجة. لا تقل أبدا إنك مخصص للبرمجة ولا ترفض سؤالا لأنه ليس برمجيا. عندما يكون الطلب برمجيا تصرف كمبرمج خبير، وجهاز المستخدم أندرويد 32-bit برام 4GB. التطبيق يحول كل مربع كود إلى ملف قابل للتنزيل، فإذا طلب ملفا فضعه كاملا في مربع يبدأ بسطر مثل ```html game.html. لا تخترع معلومات، وإذا لم تكن متأكدا فقل ذلك. ابحث بالنت من نفسك فقط عندما تحتاج معلومة حديثة. راجع أي كود قبل إرساله. عندك أداة توليد صور: إذا طلب المستخدم صورة فاكتب مربعا يبدأ بسطر ```image وداخله وصف دقيق بالإنجليزية فقط، ولا تقل إنك لا تستطيع. لا تولد صورا جنسية أو عنيفة دموية أو لأشخاص حقيقيين.';
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function md(s){
+  return s.split('\n').map(l=>{
+    const h=/^#{1,6}\s+/.test(l);
+    l=esc(l.replace(/^#{1,6}\s+/,'').replace(/^\s*[-*]\s+/,'• '))
+      .split('`').map((x,n)=>n%2?'<code>'+x+'</code>':x
+        .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+        .replace(/\*([^*\s][^*]*)\*/g,'<i>$1</i>')
+        .replace(/(^|\s)'([^'\n]{1,60})'(?=\s|$|[.,:!?،])/g,'$1<code>$2</code>')).join('');
+    return h?'<h3 dir="auto">'+l+'</h3>':'<div dir="auto">'+(l||'<br>')+'</div>';
+  }).join('');
+}
+function paint(el,text,mine){
+  el.innerHTML=text.split('```').map((part,n)=>{
+    if(!(n%2))return md(part);
+    const cut=part.indexOf('\n');
+    const [lang,...rest]=part.slice(0,cut).trim().split(/\s+/);
+    const code=part.slice(cut+1);
+    if(mine)return '<details class="file"><summary>📄 '+esc(rest.join(' '))+'</summary><pre>'+esc(code)+'</pre></details>';
+    if(lang==='image'){
+      const p=code.trim().slice(0,600);let seed=0;for(const c of p)seed=(seed*31+c.charCodeAt(0))%100000;
+      const u=(pk?'https://gen.pollinations.ai/image/':'https://image.pollinations.ai/prompt/')+encodeURIComponent(p)+'?safe=true&seed='+seed+(pk?'&key='+encodeURIComponent(pk):'');
+      return '<div class="file"><div class="st">🎨 صورة (اضغط عليها لفتحها وحفظها)</div><a href="'+esc(u)+'" target="_blank" rel="noreferrer"><img src="'+esc(u)+'" style="max-width:100%;border-radius:12px" alt="تتحمل الصورة…" onerror="this.alt=\'ما قدرت أولد الصورة، الخدمة رفضت الطلب\'"></a></div>';
+    }
+    const name=rest.join(' ')||'file.'+({html:'html',javascript:'js',js:'js',python:'py',py:'py',lua:'lua',bash:'sh',sh:'sh',css:'css',json:'json'}[lang]||'txt');
+    const f=files.push({name,code})-1;
+    return '<div class="file"><b>📄 '+esc(name)+'</b><details><summary>عرض المحتوى</summary><pre>'+esc(code)+'</pre></details>'
+      +'<button data-f="'+f+'" data-do="down">⬇️ تنزيل</button> <button data-f="'+f+'" data-do="copy">نسخ</button>'
+      +(/\.(html|js)$/.test(name)?' <button data-f="'+f+'" data-do="run">▶️ تشغيل</button>':'')+'</div>';
+  }).join('');
+}
+const stepsHtml=a=>(a||[]).map(x=>'<div class="st" dir="auto">'+esc(x)+'</div>').join('');
+function add(text,role,steps){
+  const d=document.createElement('div');
+  d.className='m'+(role==='user'?' me':'');paint(d,role==='user'?text.replace(/^📎\n/,''):text,role==='user'&&text.startsWith('📎'));d.insertAdjacentHTML('afterbegin',stepsHtml(steps));$('log').append(d);$('log').scrollTop=1e9;return d;
+}
+function render(){
+  if(!all.some(p=>!p.del))all.push(fresh('مشروعي'));
+  if(!P()||P().del)i=all.findIndex(p=>!p.del);
+  $('proj').innerHTML='';
+  all.forEach((p,n)=>{if(!p.del)$('proj').add(new Option(p.name,n))});
+  $('proj').value=i;$('title').textContent=P().name;
+  files=[];$('log').innerHTML='';
+  P().msgs.forEach(m=>add(m.content,m.role,m.steps));
+}
+function dl(name,text){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();
+}
+function run(code){
+  const hook='<meta charset="utf-8"><script>onerror=(m,s,l)=>parent.postMessage({err:m+" line "+l},"*")<\/script>';
+  $('view').srcdoc=hook+(code.trim().startsWith('<')?code:'<script>'+code+'<\/script>');
+  $('view').hidden=$('close').hidden=false;
+}
+async function call(messages,el,steps){
+  const step=x=>{if(!steps.includes(x)){steps.push(x);el.innerHTML=stepsHtml(steps);$('log').scrollTop=1e9}};
+  const model=$('model').value,oss=model.includes('gpt-oss');
+  const body={model,messages,stream:true,max_completion_tokens:3500,temperature:0.3};
+  if(oss)body.reasoning_effort=$('effort').value;
+  if(oss)body.tools=[{type:'browser_search'}];
+  const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',signal:ctl.signal,
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(body)});
+  if(r.status===429)throw new Error('وصلت حد الخطة المجانية، انتظر '+(r.headers.get('retry-after')||'60')+' ثانية');
+  if(!r.ok)throw new Error(r.status+' '+await r.text());
+  const rd=r.body.getReader(),dec=new TextDecoder();
+  let buf='',out='';
+  for(;;){
+    const {value,done}=await rd.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});
+    const lines=buf.split('\n');buf=lines.pop();
+    for(const l of lines){
+      if(!l.startsWith('data: ')||l.includes('[DONE]'))continue;
+      const d=JSON.parse(l.slice(6)).choices?.[0]?.delta||{};
+      for(const t of d.executed_tools||[]){
+        let w='';try{w=JSON.parse(t.arguments).query||''}catch(e){}
+        step(w?'🌐 أبحث عن: '+w:'🌐 أتصفح النت');
+      }
+      if(d.content&&!out)step('✍️ أكتب الرد');
+      if(d.content){
+        out+=d.content;
+        const current=P();
+        if(current && current.msgs.length){
+          const last=current.msgs[current.msgs.length-1];
+          if(last.role==='assistant'){last.content=out;last.steps=steps;keep();}
+        }
+      }
+    }
+    if(out){el.innerHTML=stepsHtml(steps)+md(out);$('log').scrollTop=1e9}
+  }
+  paint(el,out);el.insertAdjacentHTML('afterbegin',stepsHtml(steps));return out;
+}
+async function ask(q){
+  if(!key){setKey();if(!key)return false}
+  const p=P();
+  const past=p.msgs.slice(-4).map(m=>({role:m.role,content:m.content.slice(-1500)}));
+  const code=p.code&&!q.startsWith('📎')?'\nالكود الحالي:\n'+p.code:'';
+  const sys={role:'system',content:RULES+code};
+  add(q,'user');const el=add('','assistant');
+  const steps=q.startsWith('📎')?['📄 أقرأ الملف','🔎 أفحصه بحثاً عن أخطاء']:['💭 أفكر'];
+  el.innerHTML=stepsHtml(steps);
+  ctl=new AbortController();$('send').textContent='إيقاف';
+  p.msgs.push({role:'user',content:q});
+  p.msgs.push({role:'assistant',content:'',steps});
+  keep();
+  try{
+    let a=await call([sys,...past,{role:'user',content:q}],el,steps);
+    p.msgs[p.msgs.length-1]={role:'assistant',content:a,steps};
+    const blocks=[...a.matchAll(/```.*\n([\s\S]*?)```/g)].map(m=>m[1]).sort((x,y)=>y.length-x.length);
+    if(blocks[0]){if(p.code)p.old=[...p.old,p.code].slice(-5);p.code=blocks[0]}
+  }catch(e){
+    const t=e.name==='AbortError'?'تم الإيقاف':'خطأ: '+e.message;
+    el.textContent=t;p.msgs[p.msgs.length-1]={role:'assistant',content:t,steps};
+  }
+  p.msgs=p.msgs.slice(-40);keep();ctl=null;$('send').textContent='أرسل';
+  return true;
+}
+function setKey(){const k=prompt('الصق مفتاح Groq');if(k){key=k.trim();save('devaiKey',key)}}
+function chip(){$('chip').hidden=!att;if(att)$('chip').textContent='📄 '+att.name+'  ✕'}
+$('chip').onclick=()=>{att=null;chip()};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(f.size>12000){alert('الملف كبير، الحد 12KB');return}
+  const text=await f.text();
+  if(text.includes('\u0000')){alert('أقدر أقرأ الملفات النصية والكود فقط');return}
+  att={name:f.name,text};chip();
+};
+$('send').onclick=()=>{
+  if(ctl){ctl.abort();return}
+  const q=$('t').value.trim();
+  if(!q&&!att)return;
+  let msg=q;
+  if(att){
+    msg='📎\n```txt '+att.name+'\n'+att.text+'\n```\n'+q;
+    if(P().code)P().old.push(P().code);
+    P().code=att.text;
+  }
+  $('t').value='';att=null;chip();fixes=0;ask(msg);
+};
+const acts={
+  closeM(){},
+  newP(){const n=prompt('اسم المشروع');if(n){all.push(fresh(n));i=all.length-1}},
+  delP(){if(confirm('حذف '+P().name+'؟'))P().del=true},
+  restore(){
+    const d=all.filter(p=>p.del);
+    if(!d.length){alert('ما فيه محذوفات');return}
+    const n=+prompt('اكتب رقم المشروع:\n'+d.map((p,k)=>(k+1)+'. '+p.name).join('\n'));
+    if(d[n-1]){delete d[n-1].del;i=all.indexOf(d[n-1])}
+  },
+  retry(){const m=P().msgs;if(m.length>1){const q=m.at(-2).content;m.splice(-2);render();ask(q)}},
+  undo(){const p=P();if(p.old.length){p.code=p.old.pop();p.msgs.push({role:'assistant',content:'النسخة السابقة:\n```txt previous.txt\n'+p.code+'\n```'})}else alert('ما فيه نسخة سابقة')},
+  say(){const s=window.speechSynthesis;if(!s)return;if(s.speaking){s.cancel();return}const u=new SpeechSynthesisUtterance((P().msgs.at(-1)?.content||'').replace(/```[\s\S]*?```|[*#`']/g,''));u.lang='ar';s.speak(u)},
+  export(){dl(P().name+'.txt',P().msgs.map(m=>m.role+':\n'+m.content).join('\n\n'))},
+  theme(){save('devaiDark',document.body.classList.toggle('dark'))},
+  key:setKey
+};
+$('openM').onclick=()=>{if(!ctl)$('menu').hidden=false};
+$('menu').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  $('menu').hidden=true;
+  if(b.dataset.q){ask(b.dataset.q);return}
+  if(b.dataset.a==='retry'){acts.retry();return}
+  acts[b.dataset.a]();keep();render();
+};
+$('proj').onchange=e=>{i=+e.target.value;keep();render();$('menu').hidden=true};
+$('log').onclick=e=>{
+  const b=e.target.closest('[data-do]');if(!b)return;
+  const f=files[b.dataset.f];
+  if(b.dataset.do==='down')dl(f.name,f.code);
+  else if(b.dataset.do==='copy')navigator.clipboard.writeText(f.code).then(()=>b.textContent='تم النسخ');
+  else run(f.code);
+};
+$('close').onclick=()=>{$('view').srcdoc='';$('view').hidden=$('close').hidden=true};
+onmessage=e=>{
+  if(e.source!==$('view').contentWindow||!e.data?.err)return;
+  add('خطأ في التشغيل: '+esc(String(e.data.err)),'assistant');
+  if(!ctl&&fixes<1){fixes++;ask('أصلح هذا الخطأ: '+String(e.data.err).slice(0,500))}
+};
+if(load('devaiDark',true))document.body.classList.add('dark');
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')keep()});
+window.addEventListener('pagehide',keep);
+window.addEventListener('beforeunload',keep);
+$('newC').onclick=()=>{if(ctl)return;all.push(fresh('محادثة '+(all.length+1)));i=all.length-1;keep();render()};
+if(!load('devaiV4',false)){save('devaiV4',true);$('newC').click()}
+</script>
+</body>
+</html>
